@@ -68,6 +68,8 @@ jobs:
           make O=out vendor/sm8150-perf_defconfig
           make -j$(nproc --all) O=out \
             CC=clang \
+            HOSTCFLAGS="-fcommon" \
+            HOSTLDFLAGS="-fcommon" \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-android- \
             CROSS_COMPILE_ARM32=arm-linux-androideabi-
