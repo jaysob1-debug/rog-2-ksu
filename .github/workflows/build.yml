@@ -68,6 +68,8 @@ jobs:
           make O=out vendor/sm8150-perf_defconfig
           make -j$(nproc --all) O=out \
             CC=clang \
+            LLVM_IAS=1 \
+            KCFLAGS="-gdwarf-4" \
             HOSTCFLAGS="-fcommon" \
             HOSTLDFLAGS="-fcommon" \
             CLANG_TRIPLE=aarch64-linux-gnu- \
