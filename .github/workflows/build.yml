@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       kernel_branch:
-        description: 'Nama branch dari LineageOS/android_kernel_asus_sm8150'
+        description: 'Nama branch kernel'
         required: true
-        default: 'lineage-22.2'
+        default: 'lineage-17.1'
 
 jobs:
   build:
@@ -19,28 +19,33 @@ jobs:
 
       - name: Clone Kernel Source
         run: |
-          git clone --depth=1 -b ${{ github.event.inputs.kernel_branch }} https://github.com kernel
+          GH="https://github.com"
+          git clone --depth=1 -b ${{ github.event.inputs.kernel_branch }} "$GH/LineageOS/android_kernel_asus_sm8150.git" kernel
 
       - name: Update to 4.14.357 & Fix Localversion
         working-directory: kernel
         run: |
+          GH="https://github.com"
           git config user.name "Builder"
           git config user.email "builder@github.com"
-          git fetch --depth=1 https://github.com linux-4.14.y
+          git fetch --depth=1 "$GH/openela/kernel-lts-4.14.git" linux-4.14.y
           git merge --no-edit -X ours FETCH_HEAD || true
           sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
           sed -i 's/CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-perf"/' arch/arm64/configs/vendor/sm8150-perf_defconfig
 
       - name: Clone Toolchain (Clang & GCC)
         run: |
-          git clone --depth=1 https://gitlab.com clang
-          git clone --depth=1 https://github.com gcc64
-          git clone --depth=1 https://github.com gcc32
+          GH="https://github.com"
+          GL="https://gitlab.com"
+          git clone --depth=1 "$GL/crdroidandroid/android_prebuilts_clang_host_linux-x86_clang-r522817.git" clang
+          git clone --depth=1 "$GH/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git" gcc64
+          git clone --depth=1 "$GH/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9.git" gcc32
 
       - name: Integrate KernelSU-Next
         working-directory: kernel
         run: |
-          curl -LSs "https://githubusercontent.com" | bash -s next
+          RAW="https://githubusercontent.com"
+          curl -LSs "$RAW/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
 
       - name: Configure Defconfig
         working-directory: kernel
@@ -69,7 +74,8 @@ jobs:
 
       - name: Package with AnyKernel3
         run: |
-          git clone --depth=1 https://github.com anykernel
+          GH="https://github.com"
+          git clone --depth=1 "$GH/osm0sis/AnyKernel3.git" anykernel
           rm -rf anykernel/.git anykernel/README.md anykernel/modules anykernel/patch anykernel/ramdisk
           if [ -f kernel/out/arch/arm64/boot/Image.gz-dtb ]; then
             cp kernel/out/arch/arm64/boot/Image.gz-dtb anykernel/
