@@ -28,7 +28,7 @@ jobs:
           GH="https://github.com"
           git config user.name "Builder"
           git config user.email "builder@github.com"
-          git fetch --depth=1 "$GH/openela/kernel-lts-4.14.git" linux-4.14.y
+          git fetch --depth=1 "$GH/openela/kernel-lts.git" linux-4.14.y
           git merge --no-edit -X ours FETCH_HEAD || true
           sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
           sed -i 's/CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-perf"/' arch/arm64/configs/vendor/sm8150-perf_defconfig
