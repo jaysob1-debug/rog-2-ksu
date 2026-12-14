@@ -1,0 +1,90 @@
+name: Build ROG2 KernelSU-Next 4.14.357
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: 'Nama branch dari LineageOS/android_kernel_asus_sm8150'
+        required: true
+        default: 'lineage-22.2'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3 cpio
+
+      - name: Clone Kernel Source
+        run: |
+          git clone --depth=1 -b ${{ github.event.inputs.kernel_branch }} https://github.com kernel
+
+      - name: Update to 4.14.357 & Fix Localversion
+        working-directory: kernel
+        run: |
+          git config user.name "Builder"
+          git config user.email "builder@github.com"
+          git fetch --depth=1 https://github.com linux-4.14.y
+          git merge --no-edit -X ours FETCH_HEAD || true
+          sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
+          sed -i 's/CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-perf"/' arch/arm64/configs/vendor/sm8150-perf_defconfig
+
+      - name: Clone Toolchain (Clang & GCC)
+        run: |
+          git clone --depth=1 https://gitlab.com clang
+          git clone --depth=1 https://github.com gcc64
+          git clone --depth=1 https://github.com gcc32
+
+      - name: Integrate KernelSU-Next
+        working-directory: kernel
+        run: |
+          curl -LSs "https://githubusercontent.com" | bash -s next
+
+      - name: Configure Defconfig
+        working-directory: kernel
+        run: |
+          DEFCONFIG="arch/arm64/configs/vendor/sm8150-perf_defconfig"
+          echo "CONFIG_KSU=y" >> $DEFCONFIG
+          echo "CONFIG_KPROBES=y" >> $DEFCONFIG
+          echo "CONFIG_HAVE_KPROBES=y" >> $DEFCONFIG
+          echo "CONFIG_KPROBE_EVENTS=y" >> $DEFCONFIG
+          echo "CONFIG_OVERLAY_FS=y" >> $DEFCONFIG
+          echo "# CONFIG_MODULE_SIG_FORCE is not set" >> $DEFCONFIG
+          echo "# CONFIG_MODULE_SIG is not set" >> $DEFCONFIG
+
+      - name: Compile Kernel
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$GITHUB_WORKSPACE/gcc64/bin:$GITHUB_WORKSPACE/gcc32/bin:$PATH"
+          make O=out vendor/sm8150-perf_defconfig
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi-
+
+      - name: Package with AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com anykernel
+          rm -rf anykernel/.git anykernel/README.md anykernel/modules anykernel/patch anykernel/ramdisk
+          if [ -f kernel/out/arch/arm64/boot/Image.gz-dtb ]; then
+            cp kernel/out/arch/arm64/boot/Image.gz-dtb anykernel/
+          else
+            cp kernel/out/arch/arm64/boot/Image.gz anykernel/
+            find kernel/out/arch/arm64/boot/dts -name '*.dtb' -exec cat {} + > anykernel/dtb
+          fi
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel/anykernel.sh
+          sed -i 's/BLOCK=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/BLOCK=auto;/g' anykernel/anykernel.sh
+          sed -i 's/IS_SLOT_DEVICE=0;/IS_SLOT_DEVICE=1;/g' anykernel/anykernel.sh
+          cd anykernel
+          zip -r9 ../ROG2-Bliss-KSU-Next-4.14.357.zip *
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROG2-Bliss-KSU-Next-4.14.357
+          path: ROG2-Bliss-KSU-Next-4.14.357.zip
